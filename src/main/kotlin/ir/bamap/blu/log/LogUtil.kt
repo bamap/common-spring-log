@@ -1,0 +1,62 @@
+package ir.bamap.blu.log
+
+import ir.bamap.blu.log.model.RequestInfo
+import org.slf4j.Logger
+import org.slf4j.spi.LoggingEventBuilder
+import java.io.PrintWriter
+import java.io.StringWriter
+import kotlin.collections.filter
+import kotlin.collections.forEach
+import kotlin.let
+import kotlin.to
+
+class LogUtil {
+    companion object {
+        @JvmStatic
+        fun getRequestLogArguments(info: RequestInfo): Map<String, Any> {
+            return mapOf(
+                "id" to info.id,
+                "uri" to info.uri,
+                "method" to info.method,
+            )
+        }
+
+        @JvmStatic
+        fun getStackTrace(throwable: Throwable?): String {
+            if (throwable == null) {
+                return ""
+            } else {
+                val sw = StringWriter()
+                throwable.printStackTrace(PrintWriter(sw, true))
+                return sw.toString()
+            }
+        }
+    }
+}
+
+fun LoggingEventBuilder.init(message: String?, arguments: Map<String?, Any?> = emptyMap()): LoggingEventBuilder {
+    message?.let { setMessage(it) }
+    arguments.filter { it.key != null }.forEach { addKeyValue(it.key, it.value) }
+
+    return this
+}
+
+fun Logger.infoByParam(message: String?, arguments: Map<String?, Any?> = emptyMap()) {
+    atInfo().init(message, arguments).log()
+}
+
+fun Logger.errorByParam(message: String?, arguments: Map<String?, Any?> = emptyMap()) {
+    atError().init(message, arguments).log()
+}
+
+fun Logger.warnByParam(message: String?, arguments: Map<String?, Any?> = emptyMap()) {
+    atWarn().init(message, arguments).log()
+}
+
+fun Logger.debugByParam(message: String?, arguments: Map<String?, Any?> = emptyMap()) {
+    atDebug().init(message, arguments).log()
+}
+
+fun Logger.traceByParam(message: String?, arguments: Map<String?, Any?> = emptyMap()) {
+    atTrace().init(message, arguments).log()
+}
