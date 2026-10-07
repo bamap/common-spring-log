@@ -1,38 +1,73 @@
 package ir.bamap.blu.log.aspect
 
+import ir.bamap.blu.info.execution.service.ExecutionContextInfoService
+import ir.bamap.blu.log.annotation.LoggableDeleteExchange
 import ir.bamap.blu.log.annotation.LoggableDeleteMapping
+import ir.bamap.blu.log.annotation.LoggableGetExchange
 import ir.bamap.blu.log.annotation.LoggableGetMapping
+import ir.bamap.blu.log.annotation.LoggablePostExchange
 import ir.bamap.blu.log.annotation.LoggablePostMapping
+import ir.bamap.blu.log.annotation.LoggablePutExchange
 import ir.bamap.blu.log.annotation.LoggablePutMapping
-import ir.bamap.blu.log.service.RequestInfoService
+import ir.bamap.blu.log.formatter.JsonMethodArgumentsFormatter
+import ir.bamap.blu.log.formatter.MethodArgumentsFormatter
 import org.aspectj.lang.ProceedingJoinPoint
 import org.aspectj.lang.annotation.Around
 import org.aspectj.lang.annotation.Aspect
 
 @Aspect
-class LogApiCallAspect(requestInfoService: RequestInfoService) : MethodCallLogger(requestInfoService) {
+class LogApiCallAspect(
+    requestInfoService: ExecutionContextInfoService,
+    argumentsFormatter: MethodArgumentsFormatter = JsonMethodArgumentsFormatter()
+) : MethodCallLogger(requestInfoService, argumentsFormatter) {
 
-    @Around("@annotation(loggableGetMapping)")
-    fun getLogAround(joinPoint: ProceedingJoinPoint, loggableGetMapping: LoggableGetMapping?): Any? {
-        val logConfig = LogConfig(request = true, user = true, method = true)
+    @Around("@annotation(loggableMapping)")
+    fun getMappingLogAround(joinPoint: ProceedingJoinPoint, loggableMapping: LoggableGetMapping): Any? {
+        val logConfig = LogConfig(loggableMapping.level, loggableMapping.slowThresholdMs)
         return callMethodAndLog(joinPoint, logConfig)
     }
 
-    @Around("@annotation(loggablePostMapping)")
-    fun postLogAround(joinPoint: ProceedingJoinPoint, loggablePostMapping: LoggablePostMapping?): Any? {
-        val logConfig = LogConfig(request = true, user = true, method = true)
+    @Around("@annotation(loggableMapping)")
+    fun postMappingLogAround(joinPoint: ProceedingJoinPoint, loggableMapping: LoggablePostMapping): Any? {
+        val logConfig = LogConfig(loggableMapping.level, loggableMapping.slowThresholdMs)
         return callMethodAndLog(joinPoint, logConfig)
     }
 
-    @Around("@annotation(loggablePutMapping)")
-    fun putLogAround(joinPoint: ProceedingJoinPoint, loggablePutMapping: LoggablePutMapping?): Any? {
-        val logConfig = LogConfig(request = true, user = true, method = true)
+    @Around("@annotation(loggableMapping)")
+    fun putMappingLogAround(joinPoint: ProceedingJoinPoint, loggableMapping: LoggablePutMapping): Any? {
+        val logConfig = LogConfig(loggableMapping.level, loggableMapping.slowThresholdMs)
         return callMethodAndLog(joinPoint, logConfig)
     }
 
-    @Around("@annotation(loggableDeleteMapping)")
-    fun deleteLogAround(joinPoint: ProceedingJoinPoint, loggableDeleteMapping: LoggableDeleteMapping?): Any? {
-        val logConfig = LogConfig(request = true, user = true, method = true)
+    @Around("@annotation(loggableMapping)")
+    fun deleteMappingLogAround(joinPoint: ProceedingJoinPoint, loggableMapping: LoggableDeleteMapping): Any? {
+        val logConfig = LogConfig(loggableMapping.level, loggableMapping.slowThresholdMs)
+        return callMethodAndLog(joinPoint, logConfig)
+    }
+
+
+    // Exchange
+    @Around("@annotation(loggableExchange)")
+    fun getExchangeLogAround(joinPoint: ProceedingJoinPoint, loggableExchange: LoggableGetExchange): Any? {
+        val logConfig = LogConfig(loggableExchange.level, loggableExchange.slowThresholdMs)
+        return callMethodAndLog(joinPoint, logConfig)
+    }
+
+    @Around("@annotation(loggableExchange)")
+    fun postExchangeLogAround(joinPoint: ProceedingJoinPoint, loggableExchange: LoggablePostExchange): Any? {
+        val logConfig = LogConfig(loggableExchange.level, loggableExchange.slowThresholdMs)
+        return callMethodAndLog(joinPoint, logConfig)
+    }
+
+    @Around("@annotation(loggableExchange)")
+    fun putExchangeLogAround(joinPoint: ProceedingJoinPoint, loggableExchange: LoggablePutExchange): Any? {
+        val logConfig = LogConfig(loggableExchange.level, loggableExchange.slowThresholdMs)
+        return callMethodAndLog(joinPoint, logConfig)
+    }
+
+    @Around("@annotation(loggableExchange)")
+    fun deleteExchangeLogAround(joinPoint: ProceedingJoinPoint, loggableExchange: LoggableDeleteExchange): Any? {
+        val logConfig = LogConfig(loggableExchange.level, loggableExchange.slowThresholdMs)
         return callMethodAndLog(joinPoint, logConfig)
     }
 }

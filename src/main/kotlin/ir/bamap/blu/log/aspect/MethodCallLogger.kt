@@ -1,22 +1,21 @@
 package ir.bamap.blu.log.aspect
 
-import ir.bamap.blu.log.LogUtil
-import ir.bamap.blu.log.LogUtil.Companion.getRequestLogArguments
-import ir.bamap.blu.log.errorByParam
-import ir.bamap.blu.log.infoByParam
-import ir.bamap.blu.log.service.RequestInfoService
+import ir.bamap.blu.info.execution.service.ExecutionContextInfoService
+import ir.bamap.blu.log.*
+import ir.bamap.blu.log.enums.LogLevel
+import ir.bamap.blu.log.formatter.JsonMethodArgumentsFormatter
+import ir.bamap.blu.log.formatter.MethodArgumentsFormatter
+import ir.bamap.blu.util.RandomUtil
 import org.aspectj.lang.ProceedingJoinPoint
+import org.aspectj.lang.reflect.MethodSignature
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
-import java.util.Arrays
-import java.util.HashMap
-import java.util.Random
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
-import java.util.function.Function
 
 open class MethodCallLogger(
-    private val requestInfoService: RequestInfoService
+    private val executionContextInfoService: ExecutionContextInfoService,
+    private val argumentsFormatter: MethodArgumentsFormatter = JsonMethodArgumentsFormatter()
 ) {
 
     protected val loggerMap: MutableMap<String, Logger> = ConcurrentHashMap()
@@ -26,99 +25,119 @@ open class MethodCallLogger(
     }
 
     open fun callMethodAndLog(joinPoint: ProceedingJoinPoint, logConfig: LogConfig): Any? {
+        val startTime = System.currentTimeMillis()
         val result: Any?
 
-        logStartMethodCall(joinPoint, logConfig)
+        val methodInfo = initMethodCallInfo(joinPoint)
+
+        logStartMethodCall(methodInfo, logConfig)
 
         try {
             result = joinPoint.proceed()
         } catch (throwable: Throwable) {
-            logMethodCallException(joinPoint, throwable, logConfig)
+            val duration = System.currentTimeMillis() - startTime
+            logMethodCallException(methodInfo.copy(duration = duration), throwable, logConfig)
             throw throwable
         }
 
-        logMethodCallCompleted(joinPoint, result, logConfig)
+        val duration = System.currentTimeMillis() - startTime
 
+        val resultFormatted = argumentsFormatter.format(mapOf("result" to result))["result"]
+        val runMethodInfo = methodInfo.copy(result = resultFormatted, duration = duration)
+        logMethodCallCompleted(runMethodInfo, logConfig)
+
+        logMethodCallDuration(runMethodInfo, logConfig, duration)
         return result
     }
 
-    protected open fun logStartMethodCall(joinPoint: ProceedingJoinPoint, logConfig: LogConfig) {
-        val requestInfo = requestInfoService.requestInfo
+    protected fun initMethodCallInfo(joinPoint: ProceedingJoinPoint): MethodCallInfoModel {
 
-        val arguments = mutableMapOf<String?, Any?>()
-        arguments[LOG_GROUP_ID] = logConfig.groupId
+        val signature = joinPoint.signature as MethodSignature
+        val argumentsMap = signature.parameterNames
+            .zip(joinPoint.args)
+            .toMap()
 
-        if (logConfig.request) arguments["request"] = getRequestLogArguments(requestInfo)
+        val arguments = argumentsFormatter.format(argumentsMap)
 
-        if (logConfig.user) arguments["user"] = getUserLogArguments(requestInfo)
+        val requestInfo = executionContextInfoService.getInfo()
+        val executionContext = LogUtil.getExecutionContextLogArguments(requestInfo)
 
-        if (logConfig.method) arguments["method"] = getMethodLogArguments(joinPoint)
-
-        val logger = getLoggerByJoinPoint(joinPoint)
-        logger.infoByParam("Calling method", arguments)
+        return MethodCallInfoModel(
+            signature.declaringTypeName,
+            signature.name,
+            arguments,
+            executionContext
+        )
     }
 
-    protected open fun logMethodCallCompleted(joinPoint: ProceedingJoinPoint, result: Any?, logConfig: LogConfig) {
-        val requestInfo = requestInfoService.requestInfo
+    protected open fun logMethodCallDuration(methodInfo: MethodCallInfoModel, logConfig: LogConfig, duration: Long) {
+        if (duration < logConfig.slowThresholdMs)
+            return
 
-        val arguments = HashMap<String?, Any?>()
-        arguments[LOG_GROUP_ID] = logConfig.groupId
-
-        if (logConfig.request) arguments["request"] = getRequestLogArguments(requestInfo)
-
-        if (logConfig.method) {
-            val methodArguments = getMethodLogArguments(joinPoint).toMutableMap()
-            methodArguments["result"] = result
-            arguments["method"] = methodArguments
-        }
-
-        if (logConfig.user) arguments["user"] = getUserLogArguments(requestInfo)
-
-        val logger = getLoggerByJoinPoint(joinPoint)
-        logger.infoByParam("Successful call method", arguments)
-    }
-
-    protected open fun logMethodCallException(joinPoint: ProceedingJoinPoint, throwable: Throwable?, logConfig: LogConfig) {
-        val logger = getLoggerByJoinPoint(joinPoint)
-
-        val requestInfo = requestInfoService.requestInfo
+        val logger = getLoggerByJoinPoint(methodInfo.cls)
         val arguments: Map<String?, Any?> = mapOf(
             LOG_GROUP_ID to logConfig.groupId,
-            "request" to getRequestLogArguments(requestInfo),
-            "method" to getMethodLogArguments(joinPoint),
+            "duration" to duration,
+            "context" to methodInfo.executionContext,
+            "method" to methodInfo.getFullMethodSignatureMap(),
+        )
+
+        logger.warnByParam("Slow method", arguments)
+    }
+
+    protected open fun logStartMethodCall(methodInfo: MethodCallInfoModel, logConfig: LogConfig) {
+
+        val arguments: Map<String?, Any?> = mapOf(
+            LOG_GROUP_ID to logConfig.groupId,
+            "context" to methodInfo.executionContext,
+            "method" to methodInfo.getMethodSignatureMap()
+        )
+
+        log(methodInfo.cls, "Calling method", arguments, logConfig.logLevel)
+    }
+
+    protected open fun logMethodCallCompleted(methodInfo: MethodCallInfoModel, logConfig: LogConfig) {
+        val arguments: Map<String?, Any?> = mapOf(
+            LOG_GROUP_ID to logConfig.groupId,
+            "context" to methodInfo.executionContext,
+            "method" to methodInfo.getFullMethodSignatureMap(),
+        )
+
+        log(methodInfo.cls, "Successful call method", arguments, logConfig.logLevel)
+    }
+
+    protected open fun logMethodCallException(
+        methodInfo: MethodCallInfoModel,
+        throwable: Throwable?,
+        logConfig: LogConfig
+    ) {
+        val logger = getLoggerByJoinPoint(methodInfo.cls)
+
+        val logArguments: Map<String?, Any?> = mapOf(
+            LOG_GROUP_ID to logConfig.groupId,
+            "context" to methodInfo.executionContext,
+            "method" to methodInfo.getMethodSignatureMap(),
 
             "cause" to throwable,
             "stackTrace" to LogUtil.getStackTrace(throwable).take(2000)
         )
 
-        logger.errorByParam("Exception occurred in method call", arguments)
+        logger.errorByParam("Exception occurred in method call", logArguments)
     }
 
-    protected open fun getLoggerByJoinPoint(joinPoint: ProceedingJoinPoint): Logger {
-        val clsName = joinPoint.signature.declaringTypeName
-        return loggerMap.computeIfAbsent(clsName) { LoggerFactory.getLogger(it) }
+    protected open fun getLoggerByJoinPoint(cls: String): Logger {
+        return loggerMap.computeIfAbsent(cls) { LoggerFactory.getLogger(it) }
     }
 
-    protected open fun getMethodLogArguments(joinPoint: ProceedingJoinPoint): Map<String, Any?> {
-        val methodInfo = HashMap<String, Any>()
-
-        val arguments = Arrays.stream(joinPoint.args)
-            .map { argument: Any? ->
-                if (argument == null) return@map "null"
-                argument.toString()
-            }
-            .reduce { a: String, b: String -> "$a, $b" }
-            .map(Function { s: String -> "[$s]" })
-            .orElse("[]")
-        val signature = joinPoint.signature
-        methodInfo["class"] = signature.declaringTypeName
-        methodInfo["name"] = signature.name
-        methodInfo["arguments"] = arguments
-
-        return methodInfo
+    protected fun log(cls: String, message: String, arguments: Map<String?, Any?>, level: LogLevel) {
+        val logger = getLoggerByJoinPoint(cls)
+        if (level == LogLevel.INFO)
+            logger.infoByParam(message, arguments)
+        else // its DEBUG
+            logger.debugByParam(message, arguments)
     }
 
-    class LogConfig constructor(val request: Boolean, val user: Boolean, val method: Boolean) {
+    data class LogConfig(val logLevel: LogLevel = LogLevel.INFO, val slowThresholdMs: Int) {
         val groupId: String = PREFIX_LOG + LOG_COUNTER.incrementAndGet()
             .toString().reversed().chunked(3)
             .map { it.reversed() }
@@ -127,9 +146,8 @@ open class MethodCallLogger(
             .joinToString("-")
 
         companion object {
-
-            protected val PREFIX_LOG = Random.nextString(3, BIG_LETTERS).uppercase() + "-"
-            protected var LOG_COUNTER: AtomicLong = AtomicLong(0)
+            private val PREFIX_LOG = RandomUtil.nextString(3, RandomUtil.BIG_LETTERS).uppercase() + "-"
+            private var LOG_COUNTER: AtomicLong = AtomicLong(0)
         }
     }
 }

@@ -1,6 +1,7 @@
 package ir.bamap.blu.log
 
-import ir.bamap.blu.log.model.RequestInfo
+import ir.bamap.blu.info.execution.model.ExecutionContextInfo
+import ir.bamap.blu.info.execution.model.RequestInfo
 import org.slf4j.Logger
 import org.slf4j.spi.LoggingEventBuilder
 import java.io.PrintWriter
@@ -13,12 +14,16 @@ import kotlin.to
 class LogUtil {
     companion object {
         @JvmStatic
-        fun getRequestLogArguments(info: RequestInfo): Map<String, Any> {
-            return mapOf(
-                "id" to info.id,
-                "uri" to info.uri,
-                "method" to info.method,
-            )
+        fun getExecutionContextLogArguments(info: ExecutionContextInfo): Map<String, Any> {
+            if (info is RequestInfo)
+                return mapOf(
+                    "id" to info.id,
+                    "uri" to info.uri,
+                    "method" to info.method,
+                    "currentUser" to info.currentUsername
+                )
+
+            return mapOf("id" to info.id, "context" to "schedule")
         }
 
         @JvmStatic

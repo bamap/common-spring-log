@@ -37,8 +37,8 @@
     <url>https://bamap.ir</url>
 
     <properties>
-        <java.version>17</java.version>
-        <kotlin.version>1.9.25</kotlin.version>
+        <java.version>21</java.version>
+        <kotlin.version>2.3.21</kotlin.version>
 
         <maven.compiler.source>${java.version}</maven.compiler.source>
         <maven.compiler.target>${java.version}</maven.compiler.target>
@@ -48,9 +48,15 @@
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
 
         <bamap-util.version>1.0.1</bamap-util.version>
+        <bamap-log-annotation.version>1.2.0</bamap-log-annotation.version>
+        <bamap-execution-context-info.version>1.0.0</bamap-execution-context-info.version>
+
         <spring-web.version>7.0.9</spring-web.version>
-        <aspectj.version>1.9.25</aspectj.version>
+        <spring-boot.version>4.1.1</spring-boot.version>
+        <jackson-databind.version>3.1.5</jackson-databind.version>
+        <aspectj.version>1.9.25.1</aspectj.version>
         <slf4j.version>2.0.18</slf4j.version>
+        <logback-classic.version>1.5.38</logback-classic.version>
 
     </properties>
 
@@ -61,10 +67,29 @@
             <version>${bamap-util.version}</version>
         </dependency>
         <dependency>
+            <groupId>ir.bamap.blu</groupId>
+            <artifactId>execution-context-info</artifactId>
+            <version>${bamap-execution-context-info.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>ir.bamap.blu</groupId>
+            <artifactId>log-annotation</artifactId>
+            <version>${bamap-log-annotation.version}</version>
+        </dependency>
+        <dependency>
             <groupId>org.springframework</groupId>
             <artifactId>spring-web</artifactId>
             <version>${spring-web.version}</version>
-            <scope>compile</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-webmvc</artifactId>
+            <version>${spring-web.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>tools.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+            <version>${jackson-databind.version}</version>
         </dependency>
         <dependency>
             <groupId>org.aspectj</groupId>
@@ -75,6 +100,20 @@
             <groupId>org.slf4j</groupId>
             <artifactId>slf4j-api</artifactId>
             <version>${slf4j.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot</artifactId>
+            <version>${spring-boot.version}</version>
+            <scope>provided</scope>
+            <optional>true</optional>
+        </dependency>
+        <dependency>
+            <groupId>ch.qos.logback</groupId>
+            <artifactId>logback-classic</artifactId>
+            <version>${logback-classic.version}</version>
+            <scope>provided</scope>
+            <optional>true</optional>
         </dependency>
 
         <dependency>
